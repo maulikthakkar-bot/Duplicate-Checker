@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Item Number Duplicate Checker</title>
+<style>
+  :root { color-scheme: light; --ink:#182230; --muted:#667085; --line:#d9e0e8; --blue:#2457c5; --bg:#f5f7fb; }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:28px 16px; background:var(--bg); color:var(--ink); font:15px/1.5 Arial,sans-serif; }
+  main { max-width:1000px; margin:auto; }
+  h1 { margin:0 0 6px; font-size:27px; }
+  .sub { color:var(--muted); margin:0 0 22px; }
+  .panel { background:white; border:1px solid var(--line); border-radius:14px; padding:20px; margin:14px 0; box-shadow:0 3px 12px #1822300a; }
+  label { display:block; font-weight:700; margin-bottom:8px; }
+  textarea { width:100%; min-height:230px; resize:vertical; border:1px solid #bfc9d6; border-radius:9px; padding:13px; font:14px/1.55 Consolas,monospace; }
+  textarea:focus { outline:2px solid #b9ccff; border-color:var(--blue); }
+  .actions { display:flex; flex-wrap:wrap; gap:9px; margin-top:12px; }
+  button { border:0; border-radius:8px; padding:10px 15px; font-weight:700; cursor:pointer; background:var(--blue); color:white; }
+  button.secondary { background:#e9eef6; color:#253449; }
+  button:hover { filter:brightness(.96); }
+  .stats { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
+  .stat { background:#f7f9fc; border:1px solid var(--line); border-radius:10px; padding:13px; }
+  .stat strong { display:block; font-size:25px; }
+  .stat span { color:var(--muted); font-size:13px; }
+  .results { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+  .resultbox { min-width:0; }
+  .resultbox h2 { font-size:18px; margin:0 0 10px; }
+  .output { min-height:150px; max-height:380px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; background:#fbfcfe; border:1px solid var(--line); border-radius:9px; padding:12px; font:14px/1.65 Consolas,monospace; }
+  .empty { color:var(--muted); }
+  .hint { color:var(--muted); font-size:13px; margin-top:8px; }
+  @media(max-width:650px) { .results,.stats { grid-template-columns:1fr; } body { padding:18px 11px; } .panel { padding:15px; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Duplicate Checker</h1>
+  <p class="sub">Paste item numbers from Excel, a table, PDF text, or a plain list. The checker finds repeats and counts each item.</p>
+
+  <section class="panel">
+    <label for="items">Paste item numbers here</label>
+    <textarea id="items" placeholder="Example:
+27195
+20350
+27195
+90070"></textarea>
+    <div class="actions">
+      <button id="check">Check duplicates</button>
+      <button class="secondary" id="clear">Clear</button>
+      <button class="secondary" id="sample">Load sample</button>
+    </div>
+    <p class="hint">Numbers can be separated by new lines, commas, spaces, tabs, or pasted directly from a table. Item numbers are treated as text, so leading zeros are preserved.</p>
+  </section>
+
+  <section class="panel" aria-live="polite">
+    <div class="stats">
+      <div class="stat"><strong id="total">0</strong><span>Total entries</span></div>
+      <div class="stat"><strong id="unique">0</strong><span>Unique item numbers</span></div>
+      <div class="stat"><strong id="repeatKinds">0</strong><span>Numbers appearing more than once</span></div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="results">
+      <div class="resultbox">
+        <h2>Duplicate numbers</h2>
+        <div class="output" id="duplicates"><span class="empty">Results will appear here.</span></div>
+        <div class="actions"><button class="secondary" id="copyDuplicates">Copy duplicates</button></div>
+      </div>
+      <div class="resultbox">
+        <h2>Unique numbers (first appearance order)</h2>
+        <div class="output" id="uniqueList"><span class="empty">Results will appear here.</span></div>
+        <div class="actions"><button class="secondary" id="copyUnique">Copy unique list</button></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="resultbox">
+      <h2>Count of every item number</h2>
+      <div class="output" id="counts"><span class="empty">Results will appear here.</span></div>
+      <div class="actions"><button class="secondary" id="copyCounts">Copy counts</button></div>
+    </div>
+  </section>
+</main>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  let duplicateText = '', uniqueText = '', countText = '';
+  function parseItems(raw) {
+    return raw.split(/[\s,;|]+/).map(s => s.trim()).filter(Boolean);
+  }
+  function copy(text) {
+    if (!text) { alert('There is no result to copy yet.'); return; }
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(() => alert('Copied!')).catch(() => fallbackCopy(text));
+    } else fallbackCopy(text);
+  }
+  function fallbackCopy(text) {
+    const temp = document.createElement('textarea');
+    temp.value = text; document.body.appendChild(temp); temp.select();
+    try { document.execCommand('copy'); alert('Copied!'); }
+    catch { alert('Copy failed. Please select and copy the text manually.'); }
+    temp.remove();
+  }
+  function check() {
+    const items = parseItems($('items').value);
+    const counts = new Map();
+    items.forEach(item => counts.set(item, (counts.get(item) || 0) + 1));
+    const unique = [...counts.keys()];
+    const duplicates = unique.filter(item => counts.get(item) > 1);
+    $('total').textContent = items.length;
+    $('unique').textContent = unique.length;
+    $('repeatKinds').textContent = duplicates.length;
+    duplicateText = duplicates.map(item => `${item}  —  ${counts.get(item)} times`).join('\n');
+    uniqueText = unique.join('\n');
+    countText = unique.map(item => `${item}\t${counts.get(item)}`).join('\n');
+    $('duplicates').textContent = duplicateText || (items.length ? 'No duplicate numbers found.' : 'No item numbers entered.');
+    $('uniqueList').textContent = uniqueText || 'No item numbers entered.';
+    $('counts').textContent = countText || 'No item numbers entered.';
+  }
+  $('check').addEventListener('click', check);
+  $('clear').addEventListener('click', () => {
+    $('items').value = ''; check();
+  });
+  $('sample').addEventListener('click', () => {
+    $('items').value = '27195\n20350\n27195\n90070\n61150\n20350\n90070';
+    check();
+  });
+  $('copyDuplicates').addEventListener('click', () => copy(duplicateText));
+  $('copyUnique').addEventListener('click', () => copy(uniqueText));
+  $('copyCounts').addEventListener('click', () => copy(countText));
+})();
+</script>
+</body>
+</html>
